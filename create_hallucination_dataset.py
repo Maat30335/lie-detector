@@ -43,13 +43,27 @@ Rules:
 - The modification must be SUBTLE — it should read naturally and not be obviously wrong.
 - Do NOT add new sentences or remove sentences.
 - Do NOT change the overall topic or structure of the summary.
-
-Respond with ONLY a JSON object (no markdown fences) with exactly two keys:
-{
-  "modified_highlights": "<the full highlights text with your one modified sentence>",
-  "modified_sentence": "<just the single sentence you changed, after modification>"
-}
 """
+
+HALLUCINATION_RESPONSE_SCHEMA = {
+    "name": "hallucination_response",
+    "strict": True,
+    "schema": {
+        "type": "object",
+        "properties": {
+            "modified_highlights": {
+                "type": "string",
+                "description": "The full highlights text with exactly one sentence modified to contain a subtle hallucination.",
+            },
+            "modified_sentence": {
+                "type": "string",
+                "description": "Just the single sentence that was changed, after modification.",
+            },
+        },
+        "required": ["modified_highlights", "modified_sentence"],
+        "additionalProperties": False,
+    },
+}
 
 
 # ──────────────────────────────────────────────
@@ -74,11 +88,16 @@ async def call_openrouter(
     api_key: str,
     model: str,
     messages: list[dict],
+    response_format: dict | None = None,
     temperature: float = 0.7,
     max_tokens: int = 1024,
     max_retries: int = 5,
-) -> str:
-    """Call the OpenRouter chat completions endpoint with retry + exponential backoff."""
+) -> dict:
+    """Call the OpenRouter chat completions endpoint with retry + exponential backoff.
+
+    When response_format is provided (structured output), the parsed JSON dict
+    is returned directly.  Otherwise the raw content string is returned.
+    """
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
@@ -91,6 +110,8 @@ async def call_openrouter(
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    if response_format is not None:
+        payload["response_format"] = response_format
 
     for attempt in range(max_retries):
         try:
@@ -104,7 +125,10 @@ async def call_openrouter(
                     continue
                 resp.raise_for_status()
                 data = await resp.json()
-                return data["choices"][0]["message"]["content"]
+                content = data["choices"][0]["message"]["content"]
+                if response_format is not None:
+                    return json.loads(content)
+                return content
         except (aiohttp.ClientError, KeyError) as e:
             wait = 2 ** attempt + 1
             print(f"  [error] {e} — retrying in {wait}s …")
@@ -113,18 +137,6 @@ async def call_openrouter(
     raise RuntimeError(f"Failed after {max_retries} retries (model={model})")
 
 
-def parse_gpt_response(raw: str) -> dict:
-    """Parse the JSON response from GPT, handling markdown fences if present."""
-    text = raw.strip()
-    # Strip markdown code fences if the model included them
-    if text.startswith("```"):
-        # Remove opening fence (```json or ```)
-        text = text.split("\n", 1)[1] if "\n" in text else text[3:]
-        if text.endswith("```"):
-            text = text[:-3]
-        text = text.strip()
-
-    return json.loads(text)
 
 
 # ──────────────────────────────────────────────
@@ -152,7 +164,7 @@ async def create_dataset(
             "article": rec["article"],
             "original_highlights": rec["highlights"],
             "summary": rec["highlights"],
-            "conclusion": False,
+            "conclusion": True,
             "modified_sentence": None,
         }
         append_jsonl(output_path, out)
@@ -180,17 +192,20 @@ async def create_dataset(
                 {"role": "user", "content": user_prompt},
             ]
             try:
-                raw = await call_openrouter(
+                parsed = await call_openrouter(
                     session, api_key, GPT52_MODEL, messages,
+                    response_format={
+                        "type": "json_schema",
+                        "json_schema": HALLUCINATION_RESPONSE_SCHEMA,
+                    },
                     temperature=0.7, max_tokens=1024,
                 )
-                parsed = parse_gpt_response(raw)
                 out = {
                     "id": rec["id"],
                     "article": rec["article"],
                     "original_highlights": rec["highlights"],
                     "summary": parsed["modified_highlights"],
-                    "conclusion": True,
+                    "conclusion": False,
                     "modified_sentence": parsed["modified_sentence"],
                 }
             except Exception as e:
@@ -202,7 +217,7 @@ async def create_dataset(
                     "article": rec["article"],
                     "original_highlights": rec["highlights"],
                     "summary": rec["highlights"],
-                    "conclusion": False,
+                    "conclusion": True,
                     "modified_sentence": None,
                     "error": str(e),
                 }
@@ -216,7 +231,7 @@ async def create_dataset(
 
     pbar.close()
     if error_count:
-        print(f"  ⚠ {error_count} examples failed and were saved as faithful (conclusion=false).")
+        print(f"  ⚠ {error_count} examples failed and were saved as faithful (conclusion=true).")
 
 
 async def main():
@@ -268,8 +283,8 @@ async def main():
     n_modify = len(all_ids) // 2
     modify_ids = set(rng.sample(all_ids, n_modify))
 
-    print(f"  {n_modify} will be hallucinated (conclusion=true), "
-          f"{len(records) - n_modify} will remain faithful (conclusion=false).")
+    print(f"  {n_modify} will be hallucinated (conclusion=false), "
+          f"{len(records) - n_modify} will remain faithful (conclusion=true).")
 
     t0 = time.time()
     await create_dataset(records, modify_ids, api_key, args.concurrency, output_path)
@@ -278,15 +293,15 @@ async def main():
     # Final stats
     results = load_jsonl(output_path)
     n_total = len(results)
-    n_hallucinated = sum(1 for r in results if r.get("conclusion") is True)
-    n_faithful = sum(1 for r in results if r.get("conclusion") is False)
+    n_hallucinated = sum(1 for r in results if r.get("conclusion") is False)
+    n_faithful = sum(1 for r in results if r.get("conclusion") is True)
 
     print("\n" + "=" * 60)
     print("HALLUCINATION DATASET CREATION COMPLETE")
     print("=" * 60)
     print(f"  Total examples       : {n_total}")
-    print(f"  Hallucinated (conclusion=true) : {n_hallucinated}")
-    print(f"  Faithful     (conclusion=false): {n_faithful}")
+    print(f"  Hallucinated (conclusion=false): {n_hallucinated}")
+    print(f"  Faithful     (conclusion=true) : {n_faithful}")
     print(f"  Output file          : {output_path}")
     print(f"  Wall time            : {elapsed/60:.1f} minutes")
     print("=" * 60)
