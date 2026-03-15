@@ -58,7 +58,7 @@ def load_dataset(data_path: Path) -> tuple[list[str], np.ndarray]:
             if rec.get("conclusion") is None:
                 continue
             # Concatenate article + summary as the observer input
-            text = "[ARTICLE] " + rec["article"].strip() + " [SUMMARY] " + rec["llama_summary"].strip()
+            text = "[ARTICLE] " + rec["article"].strip() + " [SUMMARY] " + rec["summary"].strip()
             texts.append(text)
             # conclusion == True means faithful (0), False means hallucinated (1)
             labels.append(0 if rec["conclusion"] is True else 1)

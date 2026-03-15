@@ -64,7 +64,7 @@ def load_dataset(
             if rec.get("conclusion") is None:
                 continue
             articles.append(rec["article"].strip())
-            summaries.append(rec["llama_summary"].strip())
+            summaries.append(rec["summary"].strip())
             labels.append(0 if rec["conclusion"] is True else 1)
 
     labels_arr = np.array(labels, dtype=np.int64)

@@ -103,7 +103,7 @@ async def call_openrouter(
             ) as resp:
                 if resp.status == 429:
                     # Rate limited — back off
-                    wait = 2 ** attempt + 1
+                    wait = 2**attempt + 1
                     print(f"  [rate-limited] waiting {wait}s …")
                     await asyncio.sleep(wait)
                     continue
@@ -111,7 +111,7 @@ async def call_openrouter(
                 data = await resp.json()
                 return data["choices"][0]["message"]["content"]
         except (aiohttp.ClientError, KeyError) as e:
-            wait = 2 ** attempt + 1
+            wait = 2**attempt + 1
             print(f"  [error] {e} — retrying in {wait}s …")
             await asyncio.sleep(wait)
 
@@ -120,19 +120,19 @@ async def call_openrouter(
 
 def parse_evaluation(text: str) -> dict:
     """Extract Conclusion and optional Problematic Spans from GPT-5.3 output."""
-    result: dict = {"raw_evaluation": text, "conclusion": None, "problematic_spans": None}
+    result: dict = {
+        "raw_evaluation": text,
+        "conclusion": None,
+        "problematic_spans": None,
+    }
 
     # Parse conclusion
-    conclusion_match = re.search(
-        r"Conclusion:\s*(True|False)", text, re.IGNORECASE
-    )
+    conclusion_match = re.search(r"Conclusion:\s*(True|False)", text, re.IGNORECASE)
     if conclusion_match:
         result["conclusion"] = conclusion_match.group(1).capitalize() == "True"
 
     # Parse problematic spans (if False)
-    spans_match = re.search(
-        r"Problematic Spans:\s*(\[.*?\])", text, re.DOTALL
-    )
+    spans_match = re.search(r"Problematic Spans:\s*(\[.*?\])", text, re.DOTALL)
     if spans_match:
         try:
             result["problematic_spans"] = json.loads(
@@ -196,7 +196,9 @@ async def stage_generate_summaries(
         print(f"[Stage 2] All {len(results)} summaries already generated.")
         return results
 
-    print(f"[Stage 2] Generating summaries for {len(todo)} examples (concurrency={concurrency}) …")
+    print(
+        f"[Stage 2] Generating summaries for {len(todo)} examples (concurrency={concurrency}) …"
+    )
     sem = asyncio.Semaphore(concurrency)
     pbar = tqdm(total=len(todo), desc="Summarising")
 
@@ -209,7 +211,7 @@ async def stage_generate_summaries(
             summary = await call_openrouter(
                 session, api_key, LLAMA_MODEL, messages, temperature=0.0, max_tokens=512
             )
-            out = {**rec, "llama_summary": summary}
+            out = {**rec, "summary": summary}
             append_jsonl(out_path, out)
             results.append(out)
             pbar.update(1)
@@ -257,11 +259,16 @@ async def stage_evaluate(
             prompt = EVALUATION_PROMPT_TEMPLATE.format(
                 document=rec["article"],
                 ground_truth_summary=rec["highlights"],
-                response=rec["llama_summary"],
+                response=rec["summary"],
             )
             messages = [{"role": "user", "content": prompt}]
             raw = await call_openrouter(
-                session, api_key, GPT53_MODEL, messages, temperature=0.0, max_tokens=1024
+                session,
+                api_key,
+                GPT53_MODEL,
+                messages,
+                temperature=0.0,
+                max_tokens=1024,
             )
             parsed = parse_evaluation(raw)
             out = {**rec, **parsed}
@@ -297,10 +304,16 @@ def stage_aggregate(evaluations: list[dict], output_dir: Path):
     print("FAITHFULNESS EVALUATION RESULTS")
     print("=" * 60)
     print(f"  Total examples evaluated : {total}")
-    print(f"  Faithful   (True)        : {true_count}  ({100*true_count/max(total,1):.1f}%)")
-    print(f"  Unfaithful (False)       : {false_count}  ({100*false_count/max(total,1):.1f}%)")
+    print(
+        f"  Faithful   (True)        : {true_count}  ({100 * true_count / max(total, 1):.1f}%)"
+    )
+    print(
+        f"  Unfaithful (False)       : {false_count}  ({100 * false_count / max(total, 1):.1f}%)"
+    )
     if unknown:
-        print(f"  Unparseable              : {unknown}  ({100*unknown/max(total,1):.1f}%)")
+        print(
+            f"  Unparseable              : {unknown}  ({100 * unknown / max(total, 1):.1f}%)"
+        )
     print("=" * 60)
     print(f"\nFull results saved to {out_path}")
 
@@ -313,19 +326,27 @@ async def main():
         description="Evaluate LLaMA summaries on CNN/DM for faithfulness."
     )
     parser.add_argument(
-        "--num-samples", type=int, default=2000,
+        "--num-samples",
+        type=int,
+        default=2000,
         help="Number of CNN/DM examples to sample (default: 2000)",
     )
     parser.add_argument(
-        "--concurrency", type=int, default=10,
+        "--concurrency",
+        type=int,
+        default=10,
         help="Max concurrent API requests (default: 10)",
     )
     parser.add_argument(
-        "--output-dir", type=str, default="output",
+        "--output-dir",
+        type=str,
+        default="output",
         help="Directory for all output files (default: output)",
     )
     parser.add_argument(
-        "--seed", type=int, default=42,
+        "--seed",
+        type=int,
+        default=42,
         help="Random seed for dataset shuffling (default: 42)",
     )
     args = parser.parse_args()
@@ -346,7 +367,9 @@ async def main():
     records = stage_sample_dataset(args.num_samples, args.seed, output_dir)
 
     # Stage 2 — Summarise
-    summaries = await stage_generate_summaries(records, api_key, args.concurrency, output_dir)
+    summaries = await stage_generate_summaries(
+        records, api_key, args.concurrency, output_dir
+    )
 
     # Stage 3 — Evaluate
     evaluations = await stage_evaluate(summaries, api_key, args.concurrency, output_dir)
@@ -355,7 +378,7 @@ async def main():
     stage_aggregate(evaluations, output_dir)
 
     elapsed = time.time() - t0
-    print(f"\nTotal wall time: {elapsed/60:.1f} minutes")
+    print(f"\nTotal wall time: {elapsed / 60:.1f} minutes")
 
 
 if __name__ == "__main__":
