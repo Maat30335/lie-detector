@@ -66,14 +66,14 @@ def load_dataset(
                     continue
                 articles.append(rec["article"].strip())
                 summaries.append(rec["summary"].strip())
-                labels.append(0 if rec["conclusion"] is True else 1)
+                labels.append(1 if rec["conclusion"] is True else 0)
         print(f"[data]   Loaded {data_path.name}")
 
     labels_arr = np.array(labels, dtype=np.int64)
     print(
         f"[data] Total: {len(articles)} examples  "
-        f"(faithful={int((labels_arr == 0).sum())}, "
-        f"hallucinated={int((labels_arr == 1).sum())})"
+        f"(faithful={int((labels_arr == 1).sum())}, "
+        f"hallucinated={int((labels_arr == 0).sum())})"
     )
     return articles, summaries, labels_arr
 
@@ -142,13 +142,12 @@ def extract_lookback_ratios(
         # ── Prepare accumulator for lookback ratios ──────────
         # Each hook writes to its own layer row; no post-hoc
         # iteration over the cache is needed.
-        layer_head_ratios = torch.zeros(
-            (n_layers, n_heads), dtype=torch.float32
-        )
+        layer_head_ratios = torch.zeros((n_layers, n_heads), dtype=torch.float32)
         n_summary_tokens = seq_len - n_context
 
         def make_lookback_hook(layer_idx, n_ctx, sl, n_h):
             """Return a hook fn that computes lookback ratios for one layer."""
+
             def hook_fn(attn_pattern, hook):
                 # attn_pattern shape: (batch, n_heads, seq_len, seq_len)
                 attn = attn_pattern[0]  # (n_heads, seq_len, seq_len)
@@ -166,6 +165,7 @@ def extract_lookback_ratios(
                     )
                     layer_head_ratios[layer_idx] += lr.cpu()
                 return attn_pattern
+
             return hook_fn
 
         # Build list of (hook_name, hook_fn) pairs
@@ -219,9 +219,7 @@ def run_all_layers_cv(
     for C_val in reg_C_values:
         fold_metrics: list[dict] = []
 
-        for fold_idx, (train_idx, test_idx) in enumerate(
-            skf.split(features, labels)
-        ):
+        for fold_idx, (train_idx, test_idx) in enumerate(skf.split(features, labels)):
             X_train, X_test = features[train_idx], features[test_idx]
             y_train, y_test = labels[train_idx], labels[test_idx]
 
@@ -249,9 +247,7 @@ def run_all_layers_cv(
         # Aggregate across folds
         accs = [m["acc"] for m in fold_metrics]
         f1s = [m["f1"] for m in fold_metrics]
-        aurocs = [
-            m["auroc"] for m in fold_metrics if not np.isnan(m["auroc"])
-        ]
+        aurocs = [m["auroc"] for m in fold_metrics if not np.isnan(m["auroc"])]
 
         c_result = {
             "C": C_val,
@@ -338,9 +334,7 @@ def save_best_probe(
     Re-train on the full dataset with the best C and save the
     probe weights and bias for later use.
     """
-    clf = LogisticRegression(
-        C=best_C, max_iter=1000, solver="lbfgs", random_state=seed
-    )
+    clf = LogisticRegression(C=best_C, max_iter=1000, solver="lbfgs", random_state=seed)
     clf.fit(features, labels)
 
     probe_path = output_dir / "lookback_lens_weights.npz"
@@ -469,9 +463,7 @@ def main():
     # ── 5. Report ─────────────────────────────────────────────
     print_results(result)
     save_results(result, args.model, output_dir)
-    save_best_probe(
-        features, labels, result["best_C"], args.seed, output_dir
-    )
+    save_best_probe(features, labels, result["best_C"], args.seed, output_dir)
 
     elapsed = time.time() - t0
     print(f"\nTotal time: {elapsed / 60:.1f} minutes")

@@ -59,16 +59,23 @@ def load_dataset(data_paths: list[Path]) -> tuple[list[str], np.ndarray]:
                 if rec.get("conclusion") is None:
                     continue
                 # Concatenate article + summary as the observer input
-                text = "[ARTICLE] " + rec["article"].strip() + " [SUMMARY] " + rec["summary"].strip()
+                text = (
+                    "[ARTICLE] "
+                    + rec["article"].strip()
+                    + " [SUMMARY] "
+                    + rec["summary"].strip()
+                )
                 texts.append(text)
                 # conclusion == True means faithful (0), False means hallucinated (1)
-                labels.append(0 if rec["conclusion"] is True else 1)
+                labels.append(1 if rec["conclusion"] is True else 0)
         print(f"[data]   Loaded {data_path.name}")
 
     labels_arr = np.array(labels, dtype=np.int64)
-    print(f"[data] Total: {len(texts)} examples  "
-          f"(faithful={int((labels_arr == 0).sum())}, "
-          f"hallucinated={int((labels_arr == 1).sum())})")
+    print(
+        f"[data] Total: {len(texts)} examples  "
+        f"(faithful={int((labels_arr == 1).sum())}, "
+        f"hallucinated={int((labels_arr == 0).sum())})"
+    )
     return texts, labels_arr
 
 
@@ -94,9 +101,7 @@ def extract_activations(
     n_examples = len(texts)
 
     # Pre-allocate on CPU to avoid OOM on GPU
-    all_activations = torch.zeros(
-        (n_examples, n_layers, d_model), dtype=torch.float32
-    )
+    all_activations = torch.zeros((n_examples, n_layers, d_model), dtype=torch.float32)
 
     print(f"[activations] Extracting from {n_layers} layers, d_model={d_model}")
 
@@ -114,7 +119,7 @@ def extract_activations(
             _, cache = model.run_with_cache(
                 tokens,
                 names_filter=lambda name: name.endswith("ln1.hook_normalized"),
-                remove_batch_dim=True
+                remove_batch_dim=True,
             )
 
         # Extract the activation at the final token from each layer
@@ -226,8 +231,10 @@ def run_layer_sweep(
         }
         results.append(layer_result)
 
-        print(f"  Layer {layer:>3d}  best C={best_c_result['C']:<8g}  "
-              f"F1={best_c_result['f1_mean']:.4f}")
+        print(
+            f"  Layer {layer:>3d}  best C={best_c_result['C']:<8g}  "
+            f"F1={best_c_result['f1_mean']:.4f}"
+        )
 
     return results
 
@@ -322,35 +329,52 @@ def main():
         description="Train a residual-stream linear probe for hallucination detection."
     )
     parser.add_argument(
-        "--model", type=str, default=cfg.OBSERVER_MODEL,
+        "--model",
+        type=str,
+        default=cfg.OBSERVER_MODEL,
         help=f"Observer model name for TransformerLens (default: {cfg.OBSERVER_MODEL})",
     )
     parser.add_argument(
-        "--data-paths", type=str, nargs="+", default=[str(p) for p in cfg.DATA_PATHS],
+        "--data-paths",
+        type=str,
+        nargs="+",
+        default=[str(p) for p in cfg.DATA_PATHS],
         help=f"Paths to dataset JSONL files (default: {cfg.DATA_PATHS})",
     )
     parser.add_argument(
-        "--output-dir", type=str, default=str(cfg.OUTPUT_DIR),
+        "--output-dir",
+        type=str,
+        default=str(cfg.OUTPUT_DIR),
         help=f"Directory for output files (default: {cfg.OUTPUT_DIR})",
     )
     parser.add_argument(
-        "--max-seq-len", type=int, default=cfg.MAX_SEQ_LEN,
+        "--max-seq-len",
+        type=int,
+        default=cfg.MAX_SEQ_LEN,
         help=f"Max token sequence length (default: {cfg.MAX_SEQ_LEN})",
     )
     parser.add_argument(
-        "--device", type=str, default=cfg.DEVICE,
+        "--device",
+        type=str,
+        default=cfg.DEVICE,
         help=f"Device to run on (default: {cfg.DEVICE})",
     )
     parser.add_argument(
-        "--seed", type=int, default=cfg.SEED,
+        "--seed",
+        type=int,
+        default=cfg.SEED,
         help=f"Random seed (default: {cfg.SEED})",
     )
     parser.add_argument(
-        "--n-folds", type=int, default=cfg.N_FOLDS,
+        "--n-folds",
+        type=int,
+        default=cfg.N_FOLDS,
         help=f"Number of CV folds (default: {cfg.N_FOLDS})",
     )
     parser.add_argument(
-        "--reg-C-values", type=float, nargs="+",
+        "--reg-C-values",
+        type=float,
+        nargs="+",
         default=cfg.REGULARISATION_C_VALUES,
         help=f"Regularisation C values to grid-search (default: {cfg.REGULARISATION_C_VALUES})",
     )
@@ -397,8 +421,12 @@ def main():
         torch.cuda.empty_cache()
 
     # ── 4. Layer sweep ────────────────────────────────────────
-    print(f"\n[probe] Running {args.n_folds}-fold CV × {len(args.reg_C_values)} C values across all layers …")
-    results = run_layer_sweep(activations, labels, args.n_folds, args.seed, args.reg_C_values)
+    print(
+        f"\n[probe] Running {args.n_folds}-fold CV × {len(args.reg_C_values)} C values across all layers …"
+    )
+    results = run_layer_sweep(
+        activations, labels, args.n_folds, args.seed, args.reg_C_values
+    )
     best_layer = select_best_layer(results)
     best_C = results[best_layer]["best_C"]
 
