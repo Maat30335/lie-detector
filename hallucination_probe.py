@@ -41,9 +41,9 @@ import config as cfg
 # ──────────────────────────────────────────────────────────────
 # Data
 # ──────────────────────────────────────────────────────────────
-def load_dataset(data_path: Path) -> tuple[list[str], np.ndarray]:
+def load_dataset(data_paths: list[Path]) -> tuple[list[str], np.ndarray]:
     """
-    Load final_results.jsonl and return (texts, labels).
+    Load one or more JSONL dataset files and return (texts, labels).
 
     Each text is the concatenation of the source article and the
     generated summary.  Labels: 0 = faithful, 1 = hallucinated.
@@ -51,20 +51,22 @@ def load_dataset(data_path: Path) -> tuple[list[str], np.ndarray]:
     texts: list[str] = []
     labels: list[int] = []
 
-    with open(data_path, "r") as f:
-        for line in f:
-            rec = json.loads(line)
-            # Skip examples with no conclusion
-            if rec.get("conclusion") is None:
-                continue
-            # Concatenate article + summary as the observer input
-            text = "[ARTICLE] " + rec["article"].strip() + " [SUMMARY] " + rec["summary"].strip()
-            texts.append(text)
-            # conclusion == True means faithful (0), False means hallucinated (1)
-            labels.append(0 if rec["conclusion"] is True else 1)
+    for data_path in data_paths:
+        with open(data_path, "r") as f:
+            for line in f:
+                rec = json.loads(line)
+                # Skip examples with no conclusion
+                if rec.get("conclusion") is None:
+                    continue
+                # Concatenate article + summary as the observer input
+                text = "[ARTICLE] " + rec["article"].strip() + " [SUMMARY] " + rec["summary"].strip()
+                texts.append(text)
+                # conclusion == True means faithful (0), False means hallucinated (1)
+                labels.append(0 if rec["conclusion"] is True else 1)
+        print(f"[data]   Loaded {data_path.name}")
 
     labels_arr = np.array(labels, dtype=np.int64)
-    print(f"[data] Loaded {len(texts)} examples  "
+    print(f"[data] Total: {len(texts)} examples  "
           f"(faithful={int((labels_arr == 0).sum())}, "
           f"hallucinated={int((labels_arr == 1).sum())})")
     return texts, labels_arr
@@ -324,8 +326,8 @@ def main():
         help=f"Observer model name for TransformerLens (default: {cfg.OBSERVER_MODEL})",
     )
     parser.add_argument(
-        "--data-path", type=str, default=str(cfg.DATA_PATH),
-        help=f"Path to final_results.jsonl (default: {cfg.DATA_PATH})",
+        "--data-paths", type=str, nargs="+", default=[str(p) for p in cfg.DATA_PATHS],
+        help=f"Paths to dataset JSONL files (default: {cfg.DATA_PATHS})",
     )
     parser.add_argument(
         "--output-dir", type=str, default=str(cfg.OUTPUT_DIR),
@@ -354,12 +356,13 @@ def main():
     )
     args = parser.parse_args()
 
-    data_path = Path(args.data_path)
+    data_paths = [Path(p) for p in args.data_paths]
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"Observer model : {args.model}")
     print(f"Device         : {args.device}")
+    print(f"Data files     : {[str(p) for p in data_paths]}")
     print(f"Max seq len    : {args.max_seq_len}")
     print(f"CV folds       : {args.n_folds}")
     print(f"Reg C values   : {args.reg_C_values}")
@@ -369,7 +372,7 @@ def main():
     t0 = time.time()
 
     # ── 1. Load data ──────────────────────────────────────────
-    texts, labels = load_dataset(data_path)
+    texts, labels = load_dataset(data_paths)
     if len(texts) == 0:
         print("[error] No valid examples found. Exiting.")
         sys.exit(1)

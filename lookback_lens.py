@@ -44,10 +44,10 @@ import config as cfg
 # Data
 # ──────────────────────────────────────────────────────────────
 def load_dataset(
-    data_path: Path,
+    data_paths: list[Path],
 ) -> tuple[list[str], list[str], np.ndarray]:
     """
-    Load final_results.jsonl and return (articles, summaries, labels).
+    Load one or more JSONL dataset files and return (articles, summaries, labels).
 
     Keeps article and summary text separate so they can be tokenised
     independently for lookback-ratio computation.
@@ -58,18 +58,20 @@ def load_dataset(
     summaries: list[str] = []
     labels: list[int] = []
 
-    with open(data_path, "r") as f:
-        for line in f:
-            rec = json.loads(line)
-            if rec.get("conclusion") is None:
-                continue
-            articles.append(rec["article"].strip())
-            summaries.append(rec["summary"].strip())
-            labels.append(0 if rec["conclusion"] is True else 1)
+    for data_path in data_paths:
+        with open(data_path, "r") as f:
+            for line in f:
+                rec = json.loads(line)
+                if rec.get("conclusion") is None:
+                    continue
+                articles.append(rec["article"].strip())
+                summaries.append(rec["summary"].strip())
+                labels.append(0 if rec["conclusion"] is True else 1)
+        print(f"[data]   Loaded {data_path.name}")
 
     labels_arr = np.array(labels, dtype=np.int64)
     print(
-        f"[data] Loaded {len(articles)} examples  "
+        f"[data] Total: {len(articles)} examples  "
         f"(faithful={int((labels_arr == 0).sum())}, "
         f"hallucinated={int((labels_arr == 1).sum())})"
     )
@@ -365,10 +367,11 @@ def main():
         help=f"Observer model name for TransformerLens (default: {cfg.OBSERVER_MODEL})",
     )
     parser.add_argument(
-        "--data-path",
+        "--data-paths",
         type=str,
-        default=str(cfg.DATA_PATH),
-        help=f"Path to final_results.jsonl (default: {cfg.DATA_PATH})",
+        nargs="+",
+        default=[str(p) for p in cfg.DATA_PATHS],
+        help=f"Paths to dataset JSONL files (default: {cfg.DATA_PATHS})",
     )
     parser.add_argument(
         "--output-dir",
@@ -409,12 +412,13 @@ def main():
     )
     args = parser.parse_args()
 
-    data_path = Path(args.data_path)
+    data_paths = [Path(p) for p in args.data_paths]
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"Observer model : {args.model}")
     print(f"Device         : {args.device}")
+    print(f"Data files     : {[str(p) for p in data_paths]}")
     print(f"Max seq len    : {args.max_seq_len}")
     print(f"CV folds       : {args.n_folds}")
     print(f"Reg C values   : {args.reg_C_values}")
@@ -424,7 +428,7 @@ def main():
     t0 = time.time()
 
     # ── 1. Load data ──────────────────────────────────────────
-    articles, summaries, labels = load_dataset(data_path)
+    articles, summaries, labels = load_dataset(data_paths)
     if len(articles) == 0:
         print("[error] No valid examples found. Exiting.")
         sys.exit(1)
