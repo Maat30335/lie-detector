@@ -2,6 +2,9 @@
 
 This project explores whether the **internal representations of a frozen observer LLM** can be used to detect hallucinations in text summaries — without any fine-tuning. The core idea is drawn from recent interpretability research: when a transformer reads a hallucinated passage, its residual stream and attention patterns encode a detectable signal that a simple linear probe can pick up.
 
+Based off this [paper](https://www.baseten.co/research/do-transformers-notice-their-own-mistakes/) by Baseten research, as well as [LookbackLens](https://arxiv.org/abs/2407.07071)
+
+
 ## Approach
 
 1. **Dataset creation** — Source articles are drawn from [CNN/DailyMail](https://huggingface.co/datasets/cnn_dailymail) and [XSum](https://huggingface.co/datasets/xsum). For each dataset, half the summaries are left faithful while the other half are modified by GPT-5.2 to contain a single subtle hallucination (`create_hallucination_dataset.py`).
