@@ -52,7 +52,7 @@ def load_dataset(
     Keeps article and summary text separate so they can be tokenised
     independently for lookback-ratio computation.
 
-    Labels: 0 = faithful, 1 = hallucinated.
+    Labels: 1 = faithful, 0 = hallucinated.
     """
     articles: list[str] = []
     summaries: list[str] = []

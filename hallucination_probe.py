@@ -46,7 +46,7 @@ def load_dataset(data_paths: list[Path]) -> tuple[list[str], np.ndarray]:
     Load one or more JSONL dataset files and return (texts, labels).
 
     Each text is the concatenation of the source article and the
-    generated summary.  Labels: 0 = faithful, 1 = hallucinated.
+    generated summary.  Labels: 1 = faithful, 0 = hallucinated.
     """
     texts: list[str] = []
     labels: list[int] = []
@@ -66,7 +66,7 @@ def load_dataset(data_paths: list[Path]) -> tuple[list[str], np.ndarray]:
                     + rec["summary"].strip()
                 )
                 texts.append(text)
-                # conclusion == True means faithful (0), False means hallucinated (1)
+                # conclusion == True means faithful (1), False means hallucinated (0)
                 labels.append(1 if rec["conclusion"] is True else 0)
         print(f"[data]   Loaded {data_path.name}")
 
