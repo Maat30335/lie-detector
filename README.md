@@ -21,10 +21,19 @@ F1 scores by layer for two observer models across both datasets:
 
 ![F1 by layer for Llama-3.1-8B and Gemma-2-9B on CNN/DM and XSum](output/f1_by_layer.png)
 
-Key observations:
-- Both **Llama-3.1-8B** and **Gemma-2-9B** carry a hallucination-detection signal across nearly all layers.
-- Performance plateaus quickly after the first few layers, suggesting the signal emerges early in the residual stream.
-- XSum probes achieve higher F1 (~0.70–0.75) than CNN/DM (~0.55–0.65), likely because XSum's single-sentence summaries make hallucinations easier to isolate.
+These results are preliminary and **do not yet show a reliable hallucination signal**. F1 treats "faithful" as the positive class:
+
+| F1 | CNN/DM | XSum |
+|---|---|---|
+| Residual-stream probes (most layers) | ~0.55–0.65 | ~0.65–0.77 |
+| Always predict "faithful" | 0.67 | 0.67 |
+| Logistic regression on summary length, punctuation and digit counts | 0.63 | 0.74 |
+
+- **CNN/DM:** the probes do not beat always predicting "faithful".
+- **XSum:** the scores are confounded by length. GPT-edited summaries average 160 characters vs. 125 for the originals, so the probe may be detecting length rather than hallucination.
+- The best layer and regularisation strength are chosen on the same folds used for reporting, so scores are slightly optimistic.
+
+Next steps: length-matched rewrites of the faithful summaries, nested cross-validation, and reporting AUROC against these baselines.
 
 ## Repository Structure
 
